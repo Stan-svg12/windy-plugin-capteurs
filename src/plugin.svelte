@@ -52,10 +52,17 @@
         </div>
 
         <div class="cpt-legend">
-            {#each legend as l}
+            {#each LEGENDS.wind as l}
                 <span><i style="background:{l.color}" />{l.label}</span>
             {/each}
         </div>
+        <div class="cpt-legend">
+            <span class="cpt-legend__w">〰 Houle</span>
+            {#each LEGENDS.waves as l}
+                <span><i class="round" style="background:{l.color}" />{l.label}</span>
+            {/each}
+        </div>
+        <div class="cpt-muted">Flèche pleine = vent (vers où il va). Pastille ronde à chevrons = houle, toujours affichée (chevrons orientés vers où va la houle).</div>
 
         <h3>Bateaux (AIS)</h3>
         <div class="cpt-modes cpt-modes--small">
@@ -180,7 +187,6 @@
     const MODES: { key: Mode; label: string; icon: string }[] = [
         { key: 'wind', label: 'Vent', icon: '🌬️' },
         { key: 'gust', label: 'Rafales', icon: '💨' },
-        { key: 'waves', label: 'Vagues', icon: '🌊' },
     ];
 
     const LEGENDS: Record<'wind' | 'waves', { color: string; label: string }[]> = {
@@ -206,7 +212,7 @@
     const readMode = (): Mode => {
         try {
             const m = localStorage.getItem(`${STORAGE_PREFIX}mode`);
-            return m === 'gust' || m === 'waves' ? m : 'wind';
+            return m === 'gust' ? m : 'wind';
         } catch {
             return 'wind';
         }
@@ -226,7 +232,6 @@
     let tsListener: number | null = null;
     let pendingSelect: string | null = null;
 
-    $: legend = LEGENDS[mode === 'waves' ? 'waves' : 'wind'];
 
     /* ---------------------------------------------------------------- bateaux (AIS) */
     const SHIP_MODES: { key: ShipMode; label: string }[] = [
@@ -385,7 +390,7 @@
 
     const visible = (s: Station) => {
         const v = valuesFor(s);
-        return !!v && mainValue(v, mode).val !== null;
+        return !!v && (mainValue(v, mode).val !== null || v.hs !== null);
     };
 
     $: stations = file ? file.stations : [];
@@ -399,11 +404,15 @@
         if (!v) {
             return '–';
         }
-        if (m === 'waves') {
-            return v.hs === null ? '–' : `${v.hs.toFixed(1)} m`;
-        }
         const val = m === 'gust' ? v.wg : v.ws;
-        return val === null ? '–' : `${Math.round(val)} nd${v.wd !== null ? ` · ${Math.round(v.wd)}°` : ''}`;
+        const parts: string[] = [];
+        if (val !== null) {
+            parts.push(`${Math.round(val)} nd${v.wd !== null ? ` · ${Math.round(v.wd)}°` : ''}`);
+        }
+        if (v.hs !== null) {
+            parts.push(`〰 ${v.hs.toFixed(1)} m${v.mwd !== null ? ` · ${Math.round(v.mwd)}°` : ''}`);
+        }
+        return parts.length ? parts.join(' · ') : '–';
     };
 
     $: sourceRows = file
@@ -749,7 +758,17 @@
             border-radius: 2px;
             margin-right: 4px;
             vertical-align: -1px;
+            &.round {
+                border-radius: 50%;
+            }
         }
+        .cpt-legend__w {
+            font-style: italic;
+            font-weight: 700;
+        }
+    }
+    .cpt-legend + .cpt-legend {
+        margin-top: 4px;
     }
     .cpt-list {
         display: flex;
@@ -846,6 +865,53 @@
     }
     :global(.cpt-m--stale) {
         opacity: 0.45;
+    }
+    :global(.cpt-w) {
+        position: relative;
+        width: 44px;
+        height: 44px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        cursor: pointer;
+    }
+    :global(.cpt-w svg) {
+        overflow: visible;
+        filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, 0.9));
+    }
+    :global(.cpt-w svg .ring) {
+        fill: rgba(8, 30, 66, 0.8);
+        stroke: var(--c);
+        stroke-width: 2.2;
+    }
+    :global(.cpt-w svg path) {
+        fill: none;
+        stroke: var(--c);
+        stroke-width: 2.4;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+    }
+    :global(.cpt-w svg .dot) {
+        fill: var(--c);
+    }
+    :global(.cpt-w--off svg .ring) {
+        stroke-dasharray: 4 2;
+    }
+    :global(.cpt-w span) {
+        position: absolute;
+        top: 29px;
+        padding: 0 5px;
+        border-radius: 3px;
+        background: #0b2a55;
+        color: #fff;
+        font: italic 700 11px/15px system-ui, sans-serif;
+        white-space: nowrap;
+        border: 1px solid var(--c);
+    }
+    :global(.cpt-w span small) {
+        font-size: 9px;
+        margin-left: 1px;
+        opacity: 0.8;
     }
 
     /* Fiche du capteur */

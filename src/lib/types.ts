@@ -1,4 +1,5 @@
-export type Mode = 'wind' | 'gust' | 'waves';
+export type Mode = 'wind' | 'gust';
+export type ChartKind = 'wind' | 'waves';
 
 export interface ModelCompare {
     ws: number;

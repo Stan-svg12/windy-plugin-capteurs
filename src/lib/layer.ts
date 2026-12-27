@@ -1,6 +1,6 @@
 import type { Shown } from './data';
 import { ago, cardinal, escapeHtml, kn, parisDayTime, parisTime, signed, waveColor, windColor } from './format';
-import type { HistPoint, Mode, Station, StationsFile } from './types';
+import type { ChartKind, HistPoint, Mode, Station, StationsFile } from './types';
 
 interface Options {
     onSelect: (id: string | null) => void;
@@ -8,14 +8,6 @@ interface Options {
 
 /** Valeur principale affichée selon le mode, et sa couleur */
 export const mainValue = (v: Shown, mode: Mode): { val: number | null; dir: number | null; color: string; label: string } => {
-    if (mode === 'waves') {
-        return {
-            val: v.hs,
-            dir: v.mwd,
-            color: waveColor(v.hs),
-            label: v.hs === null ? '' : `${v.hs.toFixed(1)}`,
-        };
-    }
     const val = mode === 'gust' ? v.wg : v.ws;
     return { val, dir: v.wd, color: windColor(val), label: val === null ? '' : `${Math.round(val)}` };
 };
@@ -35,7 +27,20 @@ const markerHtml = (s: Station, v: Shown, mode: Mode, nowMs: number) => {
         .join(' ');
     return `<div class="${cls}" style="--c:${m.color}"><svg viewBox="-18 -18 36 36" width="36" height="36">${arrow}</svg><span>${escapeHtml(
         m.label,
-    )}${mode === 'waves' ? '<small>m</small>' : ''}</span></div>`;
+    )}</span></div>`;
+};
+
+/** Marqueur houle : pastille ronde bleu nuit, train de 3 chevrons orienté vers où va la houle, étiquette « 〰 2.8 m » */
+const waveMarkerHtml = (s: Station, v: Shown, nowMs: number) => {
+    const hs = v.hs as number;
+    const c = waveColor(hs);
+    const rot = v.mwd === null ? null : (v.mwd + 180) % 360;
+    const chev = (y: number) => `<path d="M-6,${y + 4} L0,${y - 2} L6,${y + 4}" />`;
+    const inner = rot === null ? '<circle r="3" class="dot" />' : `<g transform="rotate(${rot.toFixed(0)})">${chev(-9)}${chev(-3)}${chev(3)}</g>`;
+    const cls = ['cpt-w', s.offshore ? 'cpt-w--off' : '', isStale(s, v, nowMs) ? 'cpt-m--stale' : ''].filter(Boolean).join(' ');
+    return `<div class="${cls}" style="--c:${c}"><svg viewBox="-18 -18 36 36" width="36" height="36"><circle r="13" class="ring" />${inner}</svg><span>〰 ${hs.toFixed(
+        1,
+    )}<small>m</small></span></div>`;
 };
 
 export class SensorLayer {
@@ -63,10 +68,24 @@ export class SensorLayer {
         const seen = new Set<string>();
         // Désencombrement : on place d'abord le capteur sélectionné, puis Windmorbihan, le large, et les plus forts ;
         // un capteur à moins de 34 px d'un capteur déjà placé attend qu'on zoome
-        const cands = stations
-            .map(s => ({ s, v: valuesFor(s) }))
-            .filter((c): c is { s: Station; v: Shown } => !!c.v && mainValue(c.v, mode).val !== null)
-            .map(c => ({ ...c, val: mainValue(c.v, mode).val as number, fresh: !isStale(c.s, c.v, nowMs) }))
+        type Cand = { key: string; s: Station; v: Shown; wave: boolean; below: boolean; val: number; fresh: boolean };
+        const cands: Cand[] = [];
+        for (const s of stations) {
+            const v = valuesFor(s);
+            if (!v) {
+                continue;
+            }
+            const fresh = !isStale(s, v, nowMs);
+            const wv = mainValue(v, mode).val;
+            if (wv !== null) {
+                cands.push({ key: s.id, s, v, wave: false, below: false, val: wv, fresh });
+            }
+            if (v.hs !== null) {
+                // Houle toujours affichée ; si le capteur mesure aussi le vent, la pastille houle se met juste en dessous
+                cands.push({ key: `${s.id}~h`, s, v, wave: true, below: wv !== null, val: v.hs * 10, fresh });
+            }
+        }
+        cands
             .sort(
                 (a, b) =>
                     Number(b.s.id === this.selectedId) - Number(a.s.id === this.selectedId) ||
@@ -77,18 +96,21 @@ export class SensorLayer {
             );
         const placed: { x: number; y: number }[] = [];
         const minPx = 34;
-        for (const { s, v } of cands) {
+        const OFFSET = 48; // px sous le marqueur vent
+        for (const { key, s, v, wave, below, val } of cands) {
             const pt = this.map.latLngToContainerPoint([s.lat, s.lon]);
+            if (below) {
+                pt.y += OFFSET;
+            }
             if (s.id !== this.selectedId && placed.some(p => Math.abs(p.x - pt.x) < minPx && Math.abs(p.y - pt.y) < minPx)) {
                 continue;
             }
             placed.push({ x: pt.x, y: pt.y });
-            const m = mainValue(v, mode);
-            seen.add(s.id);
-            const html = markerHtml(s, v, mode, nowMs);
-            const icon = L.divIcon({ className: 'cpt-icon', html, iconSize: [44, 44], iconAnchor: [22, 22] });
-            const z = (s.prio ? 2000 : 0) + Math.round((m.val ?? 0) * 10);
-            const existing = this.markers.get(s.id);
+            seen.add(key);
+            const html = wave ? waveMarkerHtml(s, v, nowMs) : markerHtml(s, v, mode, nowMs);
+            const icon = L.divIcon({ className: 'cpt-icon', html, iconSize: [44, 44], iconAnchor: [22, below ? 22 - OFFSET : 22] });
+            const z = (s.prio ? 2000 : 0) + Math.round(val * 10) - (wave ? 500 : 0);
+            const existing = this.markers.get(key);
             if (existing) {
                 if (existing._cptHtml !== html) {
                     existing.setIcon(icon);
@@ -100,7 +122,7 @@ export class SensorLayer {
                 mk._cptHtml = html;
                 mk.on('click', () => this.opts.onSelect(s.id));
                 mk.addTo(this.map);
-                this.markers.set(s.id, mk);
+                this.markers.set(key, mk);
             }
         }
         for (const [id, mk] of this.markers) {
@@ -112,7 +134,7 @@ export class SensorLayer {
     }
 
     has(id: string) {
-        return this.markers.has(id);
+        return this.markers.has(id) || this.markers.has(`${id}~h`);
     }
 
     openPopup(s: Station, html: string) {
@@ -228,7 +250,7 @@ const modelsHtml = (s: Station, ctx: PopupContext) => {
 };
 
 /** Courbe SVG des 24 dernières heures : vent moyen, rafales et direction (ou vagues) */
-export const chartSvg = (pts: HistPoint[], mode: Mode, nowS: number, replayTs: number | null) => {
+export const chartSvg = (pts: HistPoint[], mode: ChartKind, nowS: number, replayTs: number | null) => {
     const W = 280;
     const H = 124;
     const top = 26;
@@ -332,7 +354,8 @@ export const popupHtml = (s: Station, ctx: PopupContext): string => {
         ctx.hist === null
             ? `<div class="cpt-pop__msg">${ctx.histError ? 'Courbe indisponible pour le moment.' : 'Chargement de la courbe…'}</div>`
             : ctx.hist.length >= 2
-              ? chartSvg(ctx.hist, ctx.mode === 'waves' && v.hs !== null ? 'waves' : 'wind', ctx.nowMs / 1000, ctx.replayTs)
+              ? chartSvg(ctx.hist, v.ws === null && v.hs !== null ? 'waves' : 'wind', ctx.nowMs / 1000, ctx.replayTs) +
+                (v.ws !== null && v.hs !== null ? chartSvg(ctx.hist, 'waves', ctx.nowMs / 1000, ctx.replayTs) : '')
               : '<div class="cpt-pop__msg">Pas encore assez de mesures pour tracer la courbe.</div>';
     const links = [
         s.url ? `<a href="${escapeHtml(s.url)}" target="_blank" rel="noopener">Page du capteur ↗</a>` : '',
