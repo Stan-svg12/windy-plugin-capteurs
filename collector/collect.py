@@ -37,7 +37,7 @@ KN_PER_KMH = 1 / 1.852
 UA = 'windy-plugin-capteurs (relais GitHub Actions, usage non commercial)'
 
 SOURCES = {
-    'windmorbihan': {'name': 'Windmorbihan', 'url': 'https://www.windmorbihan.com', 'licence': 'Données Windmorbihan (ENVSN, Compagnie des Ports du Morbihan)'},
+    'windmorbihan': {'name': 'Windmorbihan', 'url': 'https://obs.windmorbihan.com', 'licence': 'Données Windmorbihan (ENVSN, Compagnie des Ports du Morbihan, Centrale Nantes), utilisées avec leur accord'},
     'meteofrance': {'name': 'Météo-France', 'url': 'https://meteo.data.gouv.fr', 'licence': 'Licence Ouverte Etalab'},
     'owm': {'name': 'OpenWindMap', 'url': 'https://www.openwindmap.org', 'licence': 'Données OpenWindMap / Pioupiou, licence OpenWindMap'},
     'ndbc': {'name': 'NOAA NDBC', 'url': 'https://www.ndbc.noaa.gov', 'licence': 'Domaine public (NOAA)'},
@@ -310,12 +310,13 @@ def src_meteofrance(cfg, log, state):
     return list(out.values())
 
 
-def src_windmorbihan(cfg, log):
+def src_windmorbihan(cfg, log, state):
     try:
         import windmorbihan
     except ImportError:
         log('windmorbihan : module pas encore branché')
         return []
+    windmorbihan.bind_state(state)
     out = windmorbihan.fetch(cfg, log)
     for s in out:
         s['src'] = 'windmorbihan'
@@ -584,7 +585,7 @@ def run(out_dir, state_path, offline_sources=None):
         return log
 
     fetchers = offline_sources or {
-        'windmorbihan': lambda: src_windmorbihan(cfg, logger('windmorbihan')),
+        'windmorbihan': lambda: src_windmorbihan(cfg, logger('windmorbihan'), state),
         'meteofrance': lambda: src_meteofrance(cfg, logger('meteofrance'), state),
         'owm': lambda: src_owm(cfg, logger('owm')),
         'ndbc': lambda: src_ndbc(cfg, logger('ndbc')),

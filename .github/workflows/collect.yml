@@ -32,6 +32,8 @@ jobs:
             METEOFRANCE_API_KEY: '${{ secrets.METEOFRANCE_API_KEY }}'
             CANDHIS_API_KEY: '${{ secrets.CANDHIS_API_KEY }}'
             AISSTREAM_API_KEY: '${{ secrets.AISSTREAM_API_KEY }}'
+            # Windmorbihan : lecture autorisée (10 min le jour, 30 min la nuit). Mettre 'off' pour couper.
+            WINDMORBIHAN: 'on'
             GH_TOKEN: '${{ github.token }}'
             LOOP_MINUTES: '55'
             EVERY_SECONDS: '300'
