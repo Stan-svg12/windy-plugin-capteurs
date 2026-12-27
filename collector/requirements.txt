@@ -1,0 +1,2 @@
+numpy>=1.26
+global-land-mask>=1.0

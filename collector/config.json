@@ -1,0 +1,26 @@
+{
+  "_doc": "Zone couverte, sources et réglages du collecteur. Modifiable sans toucher au plugin.",
+  "bbox": { "lat_min": 43.3, "lat_max": 51.3, "lon_min": -10.0, "lon_max": 2.2 },
+  "coast_km": 8,
+  "history_hours": 24,
+  "history_step_min": 20,
+  "dedup_km": 1.5,
+  "stale_min": { "default": 90, "ndbc": 240, "candhis": 120 },
+  "meteofrance": {
+    "departments": ["62", "80", "76", "14", "50", "35", "22", "29", "56", "44", "85", "17", "33", "40", "64"]
+  },
+  "ndbc": {
+    "_doc": "Bouées et bateaux-feux du large (NOAA NDBC, données temps réel publiques)",
+    "stations": ["62163", "62001", "62103", "62107", "62304", "62305", "62029", "62081", "62050"]
+  },
+  "models": {
+    "_doc": "Comparaison mesuré / modèle via Open-Meteo (gratuit, non commercial, CC BY 4.0), rafraîchie toutes les 3 h",
+    "refresh_min": 180,
+    "list": { "arome": "meteofrance_arome_france_hd", "ecmwf": "ecmwf_ifs025" }
+  },
+  "webcams": {
+    "_doc": "Webcams associées aux capteurs : la plus proche à moins de max_km. À compléter avec les webcams Windmorbihan.",
+    "max_km": 5,
+    "list": []
+  }
+}

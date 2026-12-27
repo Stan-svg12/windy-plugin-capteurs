@@ -1,0 +1,18 @@
+.tmp
+tmp
+.DS_Store
+.vscode
+.rollup.cache
+.secret-api-key.sh
+nohup.out
+node_modules
+package-lock.json
+*.log
+dist/*
+
+
+# Fichiers de test locaux
+.tmp/
+__pycache__/
+wind.npz
+*.grib2
