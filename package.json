@@ -13,7 +13,7 @@
         "url": "git+https://github.com/__CAPTEURS_REPO__.git"
     },
     "keywords": ["windy", "windy-plugin", "wind", "sensors", "sailing", "windmorbihan"],
-    "author": "Stan",
+    "author": "Stan-svg12",
     "license": "ISC",
     "homepage": "https://docs.windy-plugins.com/",
     "dependencies": {
