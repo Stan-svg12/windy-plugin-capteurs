@@ -43,6 +43,7 @@ SOURCES = {
     'ndbc': {'name': 'NOAA NDBC', 'url': 'https://www.ndbc.noaa.gov', 'licence': 'Domaine public (NOAA)'},
     'candhis': {'name': 'CANDHIS / Cerema', 'url': 'https://candhis.cerema.fr', 'licence': 'Licence Ouverte Etalab'},
     'openmeteo': {'name': 'Open-Meteo (modèles)', 'url': 'https://open-meteo.com', 'licence': 'CC BY 4.0'},
+    'ais': {'name': 'AIS (aisstream.io)', 'url': 'https://aisstream.io', 'licence': 'Positions AIS, récepteurs côtiers'},
 }
 
 
@@ -616,9 +617,24 @@ def run(out_dir, state_path, offline_sources=None):
         except Exception as e:
             statuses['openmeteo'] = {'ok': False, 'n': 0, 'error': str(e)[:200]}
 
+    # Navires (AIS) : facultatif, ne bloque jamais les capteurs
+    vessels_doc = None
+    if offline_sources is None:
+        try:
+            import ais
+            vessels_doc = ais.collect(cfg, logger('ais'), state, os.path.dirname(HERE))
+            if vessels_doc is not None:
+                statuses['ais'] = {'ok': True, 'n': len(vessels_doc['vessels'])}
+        except Exception as e:
+            traceback.print_exc()
+            statuses['ais'] = {'ok': False, 'n': 0, 'error': str(e)[:200]}
+
     stations_doc, history_doc = build_outputs(state, cfg, now, statuses)
     os.makedirs(out_dir, exist_ok=True)
-    for name, doc in (('stations.json', stations_doc), ('history.json', history_doc)):
+    docs = [('stations.json', stations_doc), ('history.json', history_doc)]
+    if vessels_doc is not None:
+        docs.append(('vessels.json', vessels_doc))
+    for name, doc in docs:
         with open(os.path.join(out_dir, name), 'w', encoding='utf-8') as f:
             json.dump(doc, f, separators=(',', ':'), ensure_ascii=False)
     with open(state_path or os.path.join(out_dir, 'state.json'), 'w', encoding='utf-8') as f:

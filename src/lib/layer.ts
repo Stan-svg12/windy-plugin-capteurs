@@ -132,6 +132,11 @@ export class SensorLayer {
         }
     }
 
+    /** Bulle pour un autre objet que les capteurs (navire) */
+    openAt(id: string, lat: number, lon: number, html: string) {
+        this.openPopup({ id, lat, lon } as Station, html);
+    }
+
     setPopupContent(html: string) {
         if (this.popup && this.map.hasLayer(this.popup)) {
             this.popup.setContent(html);

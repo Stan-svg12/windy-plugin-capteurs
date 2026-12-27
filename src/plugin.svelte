@@ -5,6 +5,11 @@
                 <button class:active={mode === m.key} on:click={() => setMode(m.key)}>{m.icon} {m.label}</button>
             {/each}
         </div>
+        <div class="cpt-modes cpt-modes--small">
+            {#each SHIP_MODES as m (m.key)}
+                <button class:active={shipMode === m.key} on:click={() => setShipMode(m.key)}>⛵ {m.label}</button>
+            {/each}
+        </div>
         <div class="cpt-status">
             {#if replayTs !== null}
                 <span class="cpt-rep">Rejeu · {parisDayTime(replayTs)}</span>
@@ -51,6 +56,63 @@
                 <span><i style="background:{l.color}" />{l.label}</span>
             {/each}
         </div>
+
+        <h3>Bateaux (AIS)</h3>
+        <div class="cpt-modes cpt-modes--small">
+            {#each SHIP_MODES as m (m.key)}
+                <button class:active={shipMode === m.key} on:click={() => setShipMode(m.key)}>{m.label}</button>
+            {/each}
+        </div>
+        {#if shipMode !== 'none'}
+            {#if !vfile}
+                <div class="cpt-muted">{vError || 'AIS pas encore branché (clé aisstream à ajouter).'}</div>
+            {:else}
+                <div class="cpt-muted">
+                    {vfile.vessels.length} navires suivis · positions de {parisTime(vfile.updated)}
+                </div>
+                <input
+                    class="cpt-search"
+                    type="search"
+                    placeholder="Chercher un bateau : nom ou MMSI"
+                    bind:value={query}
+                />
+                {#if results.length}
+                    <div class="cpt-list">
+                        {#each results as v (v.mmsi)}
+                            <div class="cpt-row">
+                                <button class="cpt-row__name cpt-link-btn" on:click={() => focusVessel(v.mmsi)}>
+                                    {v.name || 'Sans nom'} <small>{v.mmsi}</small>
+                                </button>
+                                {#if fleetFile[v.mmsi]}
+                                    <span class="cpt-muted">flotte</span>
+                                {:else}
+                                    <button class="cpt-link-btn" on:click={() => togglePersonal(v.mmsi)}>
+                                        {personal.has(v.mmsi) ? '★' : '☆ suivre'}
+                                    </button>
+                                {/if}
+                            </div>
+                        {/each}
+                    </div>
+                {:else if query.trim().length >= 2}
+                    <div class="cpt-muted">Aucun bateau trouvé dans la zone en ce moment.</div>
+                {/if}
+                {#if fleetRows.length}
+                    <div class="cpt-list cpt-list--fleet">
+                        {#each fleetRows as r (r.mmsi)}
+                            <div class="cpt-row" class:sel={selectedId === `ship:${r.mmsi}`}>
+                                <button class="cpt-row__name cpt-link-btn" on:click={() => focusVessel(r.mmsi)} disabled={!r.v}>
+                                    {r.name} <small>{r.group}</small>
+                                </button>
+                                <span class="cpt-row__val">{r.status}</span>
+                                {#if r.personal}
+                                    <button class="cpt-link-btn" title="Retirer" on:click={() => togglePersonal(r.mmsi)}>✕</button>
+                                {/if}
+                            </div>
+                        {/each}
+                    </div>
+                {/if}
+            {/if}
+        {/if}
 
         {#if prioList.length}
             <h3>Windmorbihan</h3>
@@ -111,6 +173,8 @@
     import type { Shown } from './lib/data';
     import { SensorLayer, mainValue, popupHtml } from './lib/layer';
     import { parisDayTime, parisTime } from './lib/format';
+    import { VesselLayer, loadVessels, searchVessels, vesselPopupHtml } from './lib/vessels';
+    import type { ShipMode, VesselsFile } from './lib/vessels';
     import type { HistoryFile, Mode, Station, StationsFile } from './lib/types';
 
     const MODES: { key: Mode; label: string; icon: string }[] = [
@@ -163,6 +227,150 @@
     let pendingSelect: string | null = null;
 
     $: legend = LEGENDS[mode === 'waves' ? 'waves' : 'wind'];
+
+    /* ---------------------------------------------------------------- bateaux (AIS) */
+    const SHIP_MODES: { key: ShipMode; label: string }[] = [
+        { key: 'none', label: 'Aucun' },
+        { key: 'all', label: 'Tous' },
+        { key: 'fleet', label: 'Ma flotte' },
+    ];
+    const readShipMode = (): ShipMode => {
+        try {
+            const m = localStorage.getItem(`${STORAGE_PREFIX}ships`);
+            return m === 'all' || m === 'fleet' ? m : 'none';
+        } catch {
+            return 'none';
+        }
+    };
+    const readPersonal = (): Set<string> => {
+        try {
+            return new Set(JSON.parse(localStorage.getItem(`${STORAGE_PREFIX}fleet`) || '[]').map(String));
+        } catch {
+            return new Set();
+        }
+    };
+    let shipMode: ShipMode = readShipMode();
+    let personal: Set<string> = readPersonal();
+    let vfile: VesselsFile | null = null;
+    let vError: string | null = null;
+    let vLayer: VesselLayer | null = null;
+    let query = '';
+
+    $: fleetFile = vfile ? vfile.fleet : {};
+    $: fleetSet = new Set([...Object.keys(fleetFile), ...personal]);
+    $: results = (vfile, searchVessels(vfile, query));
+    $: fleetRows = vfile
+        ? [...fleetSet].map(mmsi => {
+              const v = vfile?.vessels.find(x => x.mmsi === mmsi) || null;
+              const f = fleetFile[mmsi];
+              const age = v ? Math.round((Date.now() / 1000 - v.t) / 60) : null;
+              return {
+                  mmsi,
+                  v,
+                  name: f?.name || v?.name || mmsi,
+                  group: f?.group || 'perso',
+                  personal: !f,
+                  status: !v ? 'hors de portée' : `${v.sog === null ? '–' : v.sog.toFixed(1) + ' nd'} · ${age! < 60 ? age + ' min' : Math.round(age! / 60) + ' h'}`,
+              };
+          })
+        : [];
+
+    const refreshShips = () => vLayer?.update(vfile, shipMode, fleetSet);
+
+    const setShipMode = (m: ShipMode) => {
+        shipMode = m;
+        try {
+            localStorage.setItem(`${STORAGE_PREFIX}ships`, m);
+        } catch {
+            /* stockage indisponible */
+        }
+        if (m !== 'none' && !vfile) {
+            refreshVessels();
+        }
+        refreshShips();
+    };
+
+    const togglePersonal = (mmsi: string) => {
+        const next = new Set(personal);
+        if (next.has(mmsi)) {
+            next.delete(mmsi);
+        } else {
+            next.add(mmsi);
+        }
+        personal = next;
+        try {
+            localStorage.setItem(`${STORAGE_PREFIX}fleet`, JSON.stringify([...next]));
+        } catch {
+            /* stockage indisponible */
+        }
+        refreshShips();
+        if (selectedId === `ship:${mmsi}`) {
+            selectVessel(mmsi);
+        }
+    };
+
+    const refreshVessels = async () => {
+        if (shipMode === 'none' && vfile) {
+            return;
+        }
+        try {
+            vfile = await loadVessels();
+            vError = null;
+        } catch (e) {
+            vError = 'Positions AIS indisponibles pour le moment.';
+        }
+        refreshShips();
+        if (selectedId?.startsWith('ship:')) {
+            selectVessel(selectedId.slice(5), false);
+        }
+    };
+
+    const selectVessel = async (mmsi: string, withModel = true) => {
+        const v = vfile?.vessels.find(x => x.mmsi === mmsi);
+        if (!v || !layer || !vfile) {
+            return;
+        }
+        selectedId = `ship:${mmsi}`;
+        const ctx = {
+            file: vfile,
+            stations: file ? file.stations : [],
+            inFleet: !!fleetFile[mmsi],
+            inPersonal: personal.has(mmsi),
+            windyModel: null as { ws: number; wd: number; name: string } | null,
+            nowMs: Date.now(),
+        };
+        layer.openAt(selectedId, v.lat, v.lon, vesselPopupHtml(v, ctx));
+        if (withModel) {
+            ctx.windyModel = await windyModelAt({ lat: v.lat, lon: v.lon } as Station);
+            if (selectedId === `ship:${mmsi}`) {
+                layer.setPopupContent(vesselPopupHtml(v, ctx));
+            }
+        }
+    };
+
+    const focusVessel = (mmsi: string) => {
+        const v = vfile?.vessels.find(x => x.mmsi === mmsi);
+        if (!v) {
+            return;
+        }
+        if (shipMode === 'none') {
+            setShipMode(fleetSet.has(mmsi) ? 'fleet' : 'all');
+        }
+        map.setView([v.lat, v.lon], Math.max(map.getZoom(), 11));
+        selectVessel(mmsi);
+    };
+
+    const onDocClick = (e: MouseEvent) => {
+        const el = (e.target as HTMLElement | null)?.closest?.('[data-cpt-action]') as HTMLElement | null;
+        if (!el) {
+            return;
+        }
+        e.preventDefault();
+        const mmsi = el.dataset.mmsi || '';
+        if (el.dataset.cptAction === 'follow' || el.dataset.cptAction === 'unfollow') {
+            togglePersonal(mmsi);
+        }
+    };
 
     const valuesFor = (s: Station): Shown | null => {
         if (s.dup) {
@@ -283,7 +491,7 @@
     let windyModel: { ws: number; wd: number; name: string } | null = null;
 
     const renderPopup = () => {
-        if (!layer || !file || !selectedId) {
+        if (!layer || !file || !selectedId || selectedId.startsWith('ship:')) {
             return;
         }
         const s = file.stations.find(x => x.id === selectedId);
@@ -336,6 +544,7 @@
         }
         select(id);
     };
+    const onSelectVessel = (mmsi: string) => selectVessel(mmsi);
 
     const refresh = async () => {
         if (!HAS_REPO) {
@@ -386,8 +595,14 @@
 
     onMount(() => {
         layer = new SensorLayer(map, { onSelect });
+        vLayer = new VesselLayer(map, { onSelect: onSelectVessel });
+        document.addEventListener('click', onDocClick, true);
         refresh();
         timers.push(setInterval(refresh, STATIONS_POLL_MS));
+        if (shipMode !== 'none') {
+            refreshVessels();
+        }
+        timers.push(setInterval(refreshVessels, STATIONS_POLL_MS));
         tsListener = store.on('timestamp', (ts: number) => onTimestamp(ts));
         onTimestamp(Number(store.get('timestamp')));
     });
@@ -398,6 +613,9 @@
         if (tsListener !== null) {
             store.off(tsListener);
         }
+        document.removeEventListener('click', onDocClick, true);
+        vLayer?.destroy();
+        vLayer = null;
         layer?.destroy();
         layer = null;
     });
@@ -436,6 +654,63 @@
                 border-color: #fff;
             }
         }
+    }
+    .cpt-modes--small button {
+        padding: 5px 4px;
+        font-size: 12px;
+    }
+    .cpt-search {
+        width: 100%;
+        box-sizing: border-box;
+        margin: 6px 0;
+        padding: 6px 8px;
+        border-radius: 6px;
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        background: rgba(0, 0, 0, 0.25);
+        color: inherit;
+        font: inherit;
+    }
+    .cpt-link-btn {
+        background: none;
+        border: none;
+        color: inherit;
+        font: inherit;
+        cursor: pointer;
+        padding: 0;
+        text-align: left;
+        small {
+            opacity: 0.6;
+            margin-left: 4px;
+        }
+    }
+    .cpt-list--fleet {
+        margin-top: 6px;
+    }
+    :global(.cpt-ship) {
+        position: relative;
+        width: 22px;
+        height: 22px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+    }
+    :global(.cpt-ship svg) {
+        filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.9));
+    }
+    :global(.cpt-ship span) {
+        position: absolute;
+        left: 20px;
+        top: 2px;
+        padding: 0 4px;
+        border-radius: 6px;
+        background: rgba(10, 14, 20, 0.85);
+        color: #ffd54a;
+        font: 700 11px/15px system-ui, sans-serif;
+        white-space: nowrap;
+    }
+    :global(.cpt-ship--stale) {
+        opacity: 0.45;
     }
     .cpt-status {
         margin: 4px 0 8px;

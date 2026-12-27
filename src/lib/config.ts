@@ -8,6 +8,7 @@ export const HAS_REPO = /^[\w.-]+\/[\w.-]+$/.test(REPO);
 const RAW = HAS_REPO ? `https://raw.githubusercontent.com/${REPO}/data` : '';
 export const STATIONS_URL = HAS_REPO ? `${RAW}/stations.json` : '';
 export const HISTORY_URL = HAS_REPO ? `${RAW}/history.json` : '';
+export const VESSELS_URL = HAS_REPO ? `${RAW}/vessels.json` : '';
 
 export const STATIONS_POLL_MS = 3 * 60 * 1000;
 export const HISTORY_MAX_AGE_MS = 10 * 60 * 1000;

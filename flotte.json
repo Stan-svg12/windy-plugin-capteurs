@@ -1,0 +1,6 @@
+{
+  "_doc": "Ta flotte : bateaux suivis dans le mode « Ma flotte », y compris hors de la zone tant qu'ils sont à portée d'un récepteur AIS. MMSI à 9 chiffres. Plusieurs groupes possibles. Modifier ce fichier suffit (pas besoin de republier le plugin).",
+  "groupes": {
+    "Ma flotte": []
+  }
+}

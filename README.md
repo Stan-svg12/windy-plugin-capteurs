@@ -29,7 +29,7 @@ Vent, rafales et vagues **mesurés** de la Manche à la Gascogne, affichés sur 
   `stations.json` et `history.json`.
 - `.github/workflows/collect.yml` tourne en relais : une passe toutes les 5 min, publication sur la branche `data`
   (un seul commit réécrit, pas d'historique qui gonfle). Le plugin lit `raw.githubusercontent.com/<dépôt>/data/…`.
-- `.github/workflows/publish-plugin.yml` publie le plugin sur Windy à chaque changement de `src/` (secret `WINDY_API_KEY`,
+- La publication sur Windy se fait depuis le dépôt `windy-plugin-route-du-rhum` (workflow `publish-capteurs`, clé Windy déjà présente) : chaque jour, ou en modifiant ce workflow,
   version à augmenter dans `src/pluginConfig.ts`).
 - Zone, départements Météo-France, bouées, webcams : `collector/config.json`.
 
