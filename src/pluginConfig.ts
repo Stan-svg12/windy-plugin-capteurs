@@ -2,7 +2,7 @@ import type { ExternalPluginConfig } from '@windy/interfaces';
 
 const config: ExternalPluginConfig = {
     name: 'windy-plugin-capteurs',
-    version: '1.2.0',
+    version: '1.3.0',
     icon: '🌬️',
     title: 'Capteurs vent et vagues en direct',
     description:

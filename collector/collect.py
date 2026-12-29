@@ -557,7 +557,31 @@ def build_outputs(state, cfg, now, statuses):
         'models': {'names': {'arome': 'AROME HD', 'ecmwf': 'ECMWF'}, 'at': round(state.get('models', {}).get('at', 0))},
         'stations': stations,
     }
-    history_doc = {'v': 1, 't0': t0, 'step': step, 'fields': ['k', 'ws10', 'wg10', 'wd', 'hs100', 'mwd'], 'stations': hcomp}
+    # Modèles à la position des capteurs : pas horaire, de 25 h avant à 7 h après maintenant, [ws×10, wg×10, wd]
+    mcomp = {}
+    h0 = (int(now) // 3600) * 3600 - 25 * 3600
+    h1 = h0 + 32 * 3600
+    q = lambda v, f: None if v is None else int(round(v * f))  # noqa: E731
+    for sid in hcomp:
+        ser = models.get(sid)
+        if not ser or not ser.get('t'):
+            continue
+        ts = ser['t']
+        idx = [i for i, t in enumerate(ts) if h0 <= t <= h1]
+        if not idx:
+            continue
+        rec = {'t0': ts[idx[0]], 'step': 3600}
+        for short in cfg['models']['list']:
+            m = ser.get(short) or {}
+            cols = [m.get('ws') or [], m.get('wg') or [], m.get('wd') or []]
+            at = lambda c, i: c[i] if i < len(c) else None  # noqa: E731
+            rows = [[q(at(cols[0], i), 10), q(at(cols[1], i), 10), q(at(cols[2], i), 1)] for i in idx]
+            if any(r[0] is not None for r in rows):
+                rec[short] = rows
+        if len(rec) > 2:
+            mcomp[sid] = rec
+    history_doc = {'v': 2, 't0': t0, 'step': step, 'fields': ['k', 'ws10', 'wg10', 'wd', 'hs100', 'mwd'], 'stations': hcomp,
+                   'models': mcomp}
     return stations_doc, history_doc
 
 

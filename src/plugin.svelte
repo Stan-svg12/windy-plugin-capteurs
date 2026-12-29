@@ -5,11 +5,13 @@
                 <button class:active={mode === m.key} on:click={() => setMode(m.key)}>{m.icon} {m.label}</button>
             {/each}
         </div>
+        {#if AIS_ENABLED}
         <div class="cpt-modes cpt-modes--small">
             {#each SHIP_MODES as m (m.key)}
                 <button class:active={shipMode === m.key} on:click={() => setShipMode(m.key)}>⛵ {m.label}</button>
             {/each}
         </div>
+        {/if}
         <div class="cpt-status">
             {#if replayTs !== null}
                 <span class="cpt-rep">Rejeu · {parisDayTime(replayTs)}</span>
@@ -64,6 +66,7 @@
         </div>
         <div class="cpt-muted">Flèche pleine = vent (vers où il va). Pastille ronde à chevrons = houle, toujours affichée (chevrons orientés vers où va la houle).</div>
 
+        {#if AIS_ENABLED}
         <h3>Bateaux (AIS)</h3>
         <div class="cpt-modes cpt-modes--small">
             {#each SHIP_MODES as m (m.key)}
@@ -119,6 +122,7 @@
                     </div>
                 {/if}
             {/if}
+        {/if}
         {/if}
 
         {#if prioList.length}
@@ -179,6 +183,7 @@
     import { histAt, liveValues, loadHistory, loadStations, replayValues } from './lib/data';
     import type { Shown } from './lib/data';
     import { SensorLayer, mainValue, popupHtml } from './lib/layer';
+    import { attachChartCursor, detachChartCursor } from './lib/chart';
     import { parisDayTime, parisTime } from './lib/format';
     import { VesselLayer, loadVessels, searchVessels, vesselPopupHtml } from './lib/vessels';
     import type { ShipMode, VesselsFile } from './lib/vessels';
@@ -234,6 +239,8 @@
 
 
     /* ---------------------------------------------------------------- bateaux (AIS) */
+    /** AIS en pause (plus de source gratuite depuis la fermeture d'aisstream) : code gardé, interface masquée */
+    const AIS_ENABLED = false;
     const SHIP_MODES: { key: ShipMode; label: string }[] = [
         { key: 'none', label: 'Aucun' },
         { key: 'all', label: 'Tous' },
@@ -254,7 +261,7 @@
             return new Set();
         }
     };
-    let shipMode: ShipMode = readShipMode();
+    let shipMode: ShipMode = AIS_ENABLED ? readShipMode() : 'none';
     let personal: Set<string> = readPersonal();
     let vfile: VesselsFile | null = null;
     let vError: string | null = null;
@@ -513,6 +520,7 @@
             shown,
             mode,
             hist: history ? history.stations[s.id] || [] : null,
+            models: history ? history.models[s.id] || null : null,
             histError: historyError,
             windyModel,
             replayTs,
@@ -603,20 +611,26 @@
     };
 
     onMount(() => {
+        attachChartCursor();
         layer = new SensorLayer(map, { onSelect });
-        vLayer = new VesselLayer(map, { onSelect: onSelectVessel });
+        if (AIS_ENABLED) {
+            vLayer = new VesselLayer(map, { onSelect: onSelectVessel });
+        }
         document.addEventListener('click', onDocClick, true);
         refresh();
         timers.push(setInterval(refresh, STATIONS_POLL_MS));
-        if (shipMode !== 'none') {
-            refreshVessels();
+        if (AIS_ENABLED) {
+            if (shipMode !== 'none') {
+                refreshVessels();
+            }
+            timers.push(setInterval(refreshVessels, STATIONS_POLL_MS));
         }
-        timers.push(setInterval(refreshVessels, STATIONS_POLL_MS));
         tsListener = store.on('timestamp', (ts: number) => onTimestamp(ts));
         onTimestamp(Number(store.get('timestamp')));
     });
 
     onDestroy(() => {
+        detachChartCursor();
         timers.forEach(clearInterval);
         timers = [];
         if (tsListener !== null) {
@@ -1014,48 +1028,118 @@
         color: #1769c1;
         font-weight: 600;
     }
+    :global(.cpt-chartbox) {
+        margin-top: 8px;
+    }
     :global(.cpt-chart) {
         display: block;
-        height: 124px;
-        margin-top: 6px;
+        width: 100%;
+        height: auto;
         background: #fafbfc;
         border-radius: 4px;
+        touch-action: none;
+        user-select: none;
     }
     :global(.cpt-chart .g) {
         stroke: #e3e7ec;
         stroke-width: 1;
     }
-    :global(.cpt-chart .lx),
-    :global(.cpt-chart .ly) {
-        font-size: 9px;
-        fill: #888;
+    :global(.cpt-chart .g0) {
+        stroke: #c9d0d8;
+    }
+    :global(.cpt-chart .fut) {
+        fill: #eef3f9;
+    }
+    :global(.cpt-chart .lx) {
+        font: 10px system-ui, sans-serif;
+        fill: #666;
         text-anchor: middle;
     }
     :global(.cpt-chart .ly) {
-        text-anchor: start;
-    }
-    :global(.cpt-chart .ld) {
-        font-size: 8px;
-        fill: #999;
+        font: 10px system-ui, sans-serif;
+        fill: #666;
         text-anchor: end;
+    }
+    :global(.cpt-chart .ly.u) {
+        font-weight: 700;
+    }
+    :global(.cpt-chart .lc) {
+        font: 9px system-ui, sans-serif;
+        fill: #aaa;
+        text-anchor: end;
+    }
+    :global(.cpt-chart .lt) {
+        font: 700 10px system-ui, sans-serif;
+        fill: #555;
+    }
+    :global(.cpt-chart .lf) {
+        font: italic 9px system-ui, sans-serif;
+        fill: #7a8aa0;
     }
     :global(.cpt-chart .a) {
         fill: none;
         stroke: #1f6fd1;
-        stroke-width: 1.8;
+        stroke-width: 2.2;
+        stroke-linejoin: round;
     }
     :global(.cpt-chart .b) {
         fill: none;
         stroke: #e8403a;
-        stroke-width: 1.2;
-        stroke-dasharray: 3 2;
+        stroke-width: 1.3;
+    }
+    :global(.cpt-chart .gz) {
+        fill: rgba(232, 64, 58, 0.12);
+    }
+    :global(.cpt-chart .ma) {
+        fill: none;
+        stroke: #f08c00;
+        stroke-width: 1.6;
+        stroke-dasharray: 5 3;
+    }
+    :global(.cpt-chart .me) {
+        fill: none;
+        stroke: #7b3fbf;
+        stroke-width: 1.6;
+        stroke-dasharray: 1.5 2.5;
+        stroke-linecap: round;
     }
     :global(.cpt-chart .dir) {
-        fill: #555;
+        fill: #1f6fd1;
+    }
+    :global(.cpt-chart .now) {
+        stroke: #7a8aa0;
+        stroke-width: 1;
+        stroke-dasharray: 2 2;
     }
     :global(.cpt-chart .rep) {
         stroke: #ffb300;
         stroke-width: 2;
+    }
+    :global(.cpt-chart .hz) {
+        fill: transparent;
+        cursor: crosshair;
+    }
+    :global(.cpt-chart .hv) {
+        pointer-events: none;
+    }
+    :global(.cpt-chart .hl) {
+        stroke: #222;
+        stroke-width: 1;
+    }
+    :global(.cpt-chart .hb) {
+        fill: rgba(20, 24, 30, 0.88);
+    }
+    :global(.cpt-chart .ht) {
+        font: 10px system-ui, sans-serif;
+        fill: #fff;
+    }
+    :global(.cpt-chart .ht .h0) {
+        font-weight: 700;
+    }
+    :global(.cpt-chart__hint) {
+        font-size: 10px;
+        color: #999;
+        margin-top: 2px;
     }
     :global(.cpt-chart__legend) {
         font-size: 10px;
@@ -1079,6 +1163,12 @@
         width: 4px;
         height: 4px;
         border-radius: 50%;
-        background: #555;
+        background: #1f6fd1;
+    }
+    :global(.cpt-chart__legend i.ma) {
+        background: repeating-linear-gradient(90deg, #f08c00 0 5px, transparent 5px 8px);
+    }
+    :global(.cpt-chart__legend i.me) {
+        background: repeating-linear-gradient(90deg, #7b3fbf 0 2px, transparent 2px 4px);
     }
 </style>

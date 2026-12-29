@@ -1,6 +1,7 @@
 import type { Shown } from './data';
 import { ago, cardinal, escapeHtml, kn, parisDayTime, parisTime, signed, waveColor, windColor } from './format';
-import type { ChartKind, HistPoint, Mode, Station, StationsFile } from './types';
+import { chartHtml } from './chart';
+import type { HistPoint, Mode, ModelSeries, Station, StationsFile } from './types';
 
 interface Options {
     onSelect: (id: string | null) => void;
@@ -140,7 +141,7 @@ export class SensorLayer {
     openPopup(s: Station, html: string) {
         this.selectedId = s.id;
         if (!this.popup) {
-            this.popup = L.popup({ maxWidth: 320, minWidth: 260, autoPanPadding: [30, 30], className: 'cpt-popup' });
+            this.popup = L.popup({ maxWidth: 380, minWidth: 320, autoPanPadding: [30, 30], className: 'cpt-popup' });
             this.popup.on('remove', () => {
                 if (this.selectedId) {
                     this.selectedId = null;
@@ -189,6 +190,7 @@ export interface PopupContext {
     shown: Shown;
     mode: Mode;
     hist: HistPoint[] | null; // null = pas encore chargé
+    models: ModelSeries | null;
     histError: boolean;
     windyModel: { ws: number; wd: number; name: string } | null;
     replayTs: number | null; // epoch s
@@ -249,84 +251,6 @@ const modelsHtml = (s: Station, ctx: PopupContext) => {
     )}</table><div class="cpt-pop__hint">Écart = mesuré − prévu maintenant. Biais 24 h = écart moyen sur la journée écoulée : un biais positif veut dire que le modèle sous-estime ici.</div>`;
 };
 
-/** Courbe SVG des 24 dernières heures : vent moyen, rafales et direction (ou vagues) */
-export const chartSvg = (pts: HistPoint[], mode: ChartKind, nowS: number, replayTs: number | null) => {
-    const W = 280;
-    const H = 124;
-    const top = 26;
-    const bottom = 16;
-    const t1 = nowS;
-    const t0 = t1 - 24 * 3600;
-    const x = (t: number) => ((t - t0) / (t1 - t0)) * W;
-    const waves = mode === 'waves';
-    const valsA = pts.map(p => (waves ? p.hs : p.ws));
-    const valsB = waves ? [] : pts.map(p => p.wg);
-    const max = Math.max(waves ? 1 : 10, ...(valsA.filter(v => v !== null) as number[]), ...(valsB.filter(v => v !== null) as number[]));
-    const ymax = waves ? Math.ceil(max * 2) / 2 : Math.ceil(max / 5) * 5;
-    const y = (v: number) => H - bottom - (v / ymax) * (H - bottom - top);
-    const path = (vals: (number | null)[]) => {
-        let d = '';
-        let pen = false;
-        pts.forEach((p, i) => {
-            const v = vals[i];
-            if (v === null || p.t < t0) {
-                pen = false;
-                return;
-            }
-            d += `${pen ? 'L' : 'M'}${x(p.t).toFixed(1)},${y(v).toFixed(1)}`;
-            pen = true;
-        });
-        return d;
-    };
-    const grid: string[] = [];
-    for (let h = 0; h <= 24; h += 6) {
-        const t = t0 + h * 3600;
-        grid.push(
-            `<line x1="${x(t)}" x2="${x(t)}" y1="${top}" y2="${H - bottom}" class="g"/><text x="${Math.min(W - 14, Math.max(14, x(t)))}" y="${
-                H - 3
-            }" class="lx">${parisTime(t)}</text>`,
-        );
-    }
-    const yl = `<text x="2" y="${top + 8}" class="ly">${ymax}${waves ? ' m' : ' nd'}</text>`;
-    // Direction : bande du haut, échelle resserrée sur la plage observée (haut = vent plus à droite)
-    const dpts = pts.filter(p => (waves ? p.mwd : p.wd) !== null && p.t >= t0);
-    let dirs = '';
-    let dirLabel = '';
-    if (dpts.length) {
-        const ds = dpts.map(p => (waves ? p.mwd : p.wd) as number);
-        const sx = ds.reduce((a, d) => a + Math.sin((d * Math.PI) / 180), 0);
-        const cx = ds.reduce((a, d) => a + Math.cos((d * Math.PI) / 180), 0);
-        const mean = ((Math.atan2(sx, cx) * 180) / Math.PI + 360) % 360;
-        const rel = ds.map(d => ((d - mean + 540) % 360) - 180);
-        let lo = Math.min(...rel) - 5;
-        let hi = Math.max(...rel) + 5;
-        if (hi - lo < 30) {
-            const mid = (hi + lo) / 2;
-            lo = mid - 15;
-            hi = mid + 15;
-        }
-        const yd = (r: number) => top - 3 - ((r - lo) / (hi - lo)) * (top - 6);
-        dirs = dpts.map((p, i) => `<circle cx="${x(p.t).toFixed(1)}" cy="${yd(rel[i]).toFixed(1)}" r="1.5" class="dir"/>`).join('');
-        const deg = (r: number) => `${Math.round((mean + r + 360) % 360)}°`;
-        dirLabel = `<text x="${W - 2}" y="8" class="ld">${deg(hi - 5)}</text><text x="${W - 2}" y="${top - 1}" class="ld">${deg(lo + 5)}</text>`;
-    }
-    const rep =
-        replayTs !== null && replayTs >= t0
-            ? `<line x1="${x(replayTs)}" x2="${x(replayTs)}" y1="0" y2="${H - bottom}" class="rep"/>`
-            : '';
-    return `<svg class="cpt-chart" viewBox="0 0 ${W} ${H}" width="100%" preserveAspectRatio="none">
-  ${grid.join('')}${yl}
-  <path d="${path(valsA)}" class="a"/>
-  ${waves ? '' : `<path d="${path(valsB)}" class="b"/>`}
-  ${dirs}${dirLabel}${rep}
-</svg>
-<div class="cpt-chart__legend">${
-        waves
-            ? '<i class="a"></i>hauteur significative <i class="dir"></i>provenance (bande du haut)'
-            : '<i class="a"></i>vent moyen <i class="b"></i>rafales <i class="dir"></i>direction (haut = plus à droite)'
-    }</div>`;
-};
-
 export const popupHtml = (s: Station, ctx: PopupContext): string => {
     const src = ctx.file.sources[s.src];
     const v = ctx.shown;
@@ -354,8 +278,10 @@ export const popupHtml = (s: Station, ctx: PopupContext): string => {
         ctx.hist === null
             ? `<div class="cpt-pop__msg">${ctx.histError ? 'Courbe indisponible pour le moment.' : 'Chargement de la courbe…'}</div>`
             : ctx.hist.length >= 2
-              ? chartSvg(ctx.hist, v.ws === null && v.hs !== null ? 'waves' : 'wind', ctx.nowMs / 1000, ctx.replayTs) +
-                (v.ws !== null && v.hs !== null ? chartSvg(ctx.hist, 'waves', ctx.nowMs / 1000, ctx.replayTs) : '')
+              ? (v.ws !== null || v.hs === null
+                    ? chartHtml(ctx.hist, 'wind', ctx.nowMs / 1000, ctx.replayTs, ctx.models, ctx.file.models?.names || {})
+                    : '') +
+                (v.hs !== null ? chartHtml(ctx.hist, 'waves', ctx.nowMs / 1000, ctx.replayTs, null, {}) : '')
               : '<div class="cpt-pop__msg">Pas encore assez de mesures pour tracer la courbe.</div>';
     const links = [
         s.url ? `<a href="${escapeHtml(s.url)}" target="_blank" rel="noopener">Page du capteur ↗</a>` : '',

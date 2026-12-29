@@ -1,5 +1,5 @@
 import { HISTORY_URL, STATIONS_URL } from './config';
-import type { HistoryFile, HistPoint, Station, StationsFile } from './types';
+import type { HistoryFile, HistPoint, ModelSeries, Station, StationsFile } from './types';
 
 const bust = (url: string) => `${url}?v=${Math.floor(Date.now() / 60000)}`;
 
@@ -35,7 +35,22 @@ export const loadHistory = async (): Promise<HistoryFile> => {
             mwd: q(r[5], 1),
         }));
     }
-    return { t0, step, stations };
+    const models: Record<string, ModelSeries> = {};
+    for (const [id, m] of Object.entries<any>(d.models || {})) {
+        const mt0 = Number(m.t0);
+        const mstep = Number(m.step) || 3600;
+        const series: ModelSeries['series'] = {};
+        let n = 0;
+        for (const [key, rows] of Object.entries<any>(m)) {
+            if (!Array.isArray(rows)) {
+                continue;
+            }
+            series[key] = rows.map((r: any[]) => ({ ws: q(r[0], 10), wg: q(r[1], 10), wd: q(r[2], 1) }));
+            n = Math.max(n, rows.length);
+        }
+        models[id] = { t: Array.from({ length: n }, (_, i) => mt0 + i * mstep), series };
+    }
+    return { t0, step, stations, models };
 };
 
 /** Mesure historique la plus proche de l'instant t (s), à moins de maxGap secondes */

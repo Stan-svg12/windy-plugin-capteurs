@@ -62,8 +62,21 @@ export interface HistPoint {
     mwd: number | null;
 }
 
+export interface ModelPoint {
+    ws: number | null;
+    wg: number | null;
+    wd: number | null;
+}
+
+/** Série horaire des modèles à la position d'un capteur (24 h passées + quelques heures à venir) */
+export interface ModelSeries {
+    t: number[];
+    series: Record<string, ModelPoint[]>;
+}
+
 export interface HistoryFile {
     t0: number;
     step: number;
     stations: Record<string, HistPoint[]>;
+    models: Record<string, ModelSeries>;
 }
