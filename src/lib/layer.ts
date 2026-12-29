@@ -5,6 +5,8 @@ import type { HistPoint, Mode, ModelSeries, Station, StationsFile } from './type
 
 interface Options {
     onSelect: (id: string | null) => void;
+    /** téléphone : fiche plus petite, défilante */
+    compact?: boolean;
 }
 
 /** Valeur principale affichée selon le mode, et sa couleur */
@@ -141,7 +143,18 @@ export class SensorLayer {
     openPopup(s: Station, html: string) {
         this.selectedId = s.id;
         if (!this.popup) {
-            this.popup = L.popup({ maxWidth: 380, minWidth: 320, autoPanPadding: [30, 30], className: 'cpt-popup' });
+            const vw = window.innerWidth || 400;
+            const vh = window.innerHeight || 700;
+            this.popup = this.opts.compact
+                ? L.popup({
+                      maxWidth: Math.min(360, vw - 24),
+                      minWidth: Math.min(300, vw - 24),
+                      maxHeight: Math.round(vh * 0.48),
+                      autoPanPaddingTopLeft: [10, 70],
+                      autoPanPaddingBottomRight: [10, 10],
+                      className: 'cpt-popup cpt-popup--compact',
+                  })
+                : L.popup({ maxWidth: 380, minWidth: 320, autoPanPadding: [30, 30], className: 'cpt-popup' });
             this.popup.on('remove', () => {
                 if (this.selectedId) {
                     this.selectedId = null;
@@ -191,6 +204,7 @@ export interface PopupContext {
     mode: Mode;
     hist: HistPoint[] | null; // null = pas encore chargé
     models: ModelSeries | null;
+    compact?: boolean;
     histError: boolean;
     windyModel: { ws: number; wd: number; name: string } | null;
     replayTs: number | null; // epoch s
@@ -279,9 +293,9 @@ export const popupHtml = (s: Station, ctx: PopupContext): string => {
             ? `<div class="cpt-pop__msg">${ctx.histError ? 'Courbe indisponible pour le moment.' : 'Chargement de la courbe…'}</div>`
             : ctx.hist.length >= 2
               ? (v.ws !== null || v.hs === null
-                    ? chartHtml(ctx.hist, 'wind', ctx.nowMs / 1000, ctx.replayTs, ctx.models, ctx.file.models?.names || {})
+                    ? chartHtml(ctx.hist, 'wind', ctx.nowMs / 1000, ctx.replayTs, ctx.models, ctx.file.models?.names || {}, ctx.compact)
                     : '') +
-                (v.hs !== null ? chartHtml(ctx.hist, 'waves', ctx.nowMs / 1000, ctx.replayTs, null, {}) : '')
+                (v.hs !== null ? chartHtml(ctx.hist, 'waves', ctx.nowMs / 1000, ctx.replayTs, null, {}, ctx.compact) : '')
               : '<div class="cpt-pop__msg">Pas encore assez de mesures pour tracer la courbe.</div>';
     const links = [
         s.url ? `<a href="${escapeHtml(s.url)}" target="_blank" rel="noopener">Page du capteur ↗</a>` : '',

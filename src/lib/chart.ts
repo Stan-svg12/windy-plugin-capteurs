@@ -12,11 +12,11 @@ import type { ChartKind, HistPoint, ModelSeries } from './types';
 const CW = 320;
 const CL = 30; // marge gauche (graduations)
 const CR = 8;
-const F_TOP = 20;
-const F_BOT = 158;
-const D_TOP = 190;
-const D_BOT = 252;
-const CH = 258;
+// Mise en page : normale (ordinateur) ou compacte (téléphone)
+const LAYOUT = {
+    full: { F_TOP: 20, F_BOT: 158, D_TOP: 190, D_BOT: 252, CH: 258 },
+    compact: { F_TOP: 18, F_BOT: 112, D_TOP: 140, D_BOT: 186, CH: 190 },
+};
 
 const MODEL_STYLE: Record<string, { cls: string; label: string }> = {
     arome: { cls: 'ma', label: 'AROME HD' },
@@ -38,7 +38,9 @@ export const chartHtml = (
     replayTs: number | null,
     models: ModelSeries | null,
     modelNames: Record<string, string>,
+    compact = false,
 ): string => {
+    const { F_TOP, F_BOT, D_TOP, D_BOT, CH } = LAYOUT[compact ? 'compact' : 'full'];
     const waves = kind === 'waves';
     const t0 = nowS - 24 * 3600;
     const mods = !waves && models ? models : null;
@@ -229,7 +231,7 @@ export const chartHtml = (
         /'/g,
         '&#39;',
     )}'>${out.join('')}</svg><div class="cpt-chart__legend">${legend}</div>${
-        mods ? '<div class="cpt-chart__hint">Pointillés = modèles à la position du capteur (24 h passées + 6 h à venir). Passe le doigt ou la souris sur le graphique pour lire les valeurs.</div>' : '<div class="cpt-chart__hint">Passe le doigt ou la souris sur le graphique pour lire les valeurs.</div>'
+        compact ? '' : mods ? '<div class="cpt-chart__hint">Pointillés = modèles à la position du capteur (24 h passées + 6 h à venir). Passe le doigt ou la souris sur le graphique pour lire les valeurs.</div>' : '<div class="cpt-chart__hint">Passe le doigt ou la souris sur le graphique pour lire les valeurs.</div>'
     }</div>`;
 };
 

@@ -241,6 +241,8 @@
     /* ---------------------------------------------------------------- bateaux (AIS) */
     /** AIS en pause (plus de source gratuite depuis la fermeture d'aisstream) : code gardé, interface masquée */
     const AIS_ENABLED = false;
+    /** Téléphone ou petit écran : fiche capteur compacte */
+    const COMPACT = isMobileOrTablet || (typeof window !== 'undefined' && window.innerWidth < 600);
     const SHIP_MODES: { key: ShipMode; label: string }[] = [
         { key: 'none', label: 'Aucun' },
         { key: 'all', label: 'Tous' },
@@ -521,6 +523,7 @@
             mode,
             hist: history ? history.stations[s.id] || [] : null,
             models: history ? history.models[s.id] || null : null,
+            compact: COMPACT,
             histError: historyError,
             windyModel,
             replayTs,
@@ -612,7 +615,7 @@
 
     onMount(() => {
         attachChartCursor();
-        layer = new SensorLayer(map, { onSelect });
+        layer = new SensorLayer(map, { onSelect, compact: COMPACT });
         if (AIS_ENABLED) {
             vLayer = new VesselLayer(map, { onSelect: onSelectVessel });
         }
@@ -1027,6 +1030,22 @@
     :global(.cpt-pop__links a) {
         color: #1769c1;
         font-weight: 600;
+    }
+    :global(.cpt-popup--compact .leaflet-popup-content) {
+        margin: 8px 10px;
+    }
+    :global(.cpt-popup--compact .cpt-pop) {
+        min-width: 0;
+        font-size: 11px;
+    }
+    :global(.cpt-popup--compact .cpt-pop__big b) {
+        font-size: 20px;
+    }
+    :global(.cpt-popup--compact .cpt-pop__hint) {
+        display: none;
+    }
+    :global(.cpt-popup--compact .cpt-chart__legend) {
+        font-size: 9px;
     }
     :global(.cpt-chartbox) {
         margin-top: 8px;
