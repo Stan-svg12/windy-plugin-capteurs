@@ -9,14 +9,14 @@ import type { ChartKind, HistPoint, ModelSeries } from './types';
  * Un curseur (survol à la souris, doigt sur mobile) affiche les valeurs exactes à l'heure pointée.
  */
 
-const W = 320;
-const L = 30; // marge gauche (graduations)
-const R = 8;
+const CW = 320;
+const CL = 30; // marge gauche (graduations)
+const CR = 8;
 const F_TOP = 20;
 const F_BOT = 158;
 const D_TOP = 190;
 const D_BOT = 252;
-const H = 258;
+const CH = 258;
 
 const MODEL_STYLE: Record<string, { cls: string; label: string }> = {
     arome: { cls: 'ma', label: 'AROME HD' },
@@ -43,7 +43,7 @@ export const chartHtml = (
     const t0 = nowS - 24 * 3600;
     const mods = !waves && models ? models : null;
     const t1 = mods ? nowS + 6 * 3600 : nowS;
-    const x = (t: number) => L + ((t - t0) / (t1 - t0)) * (W - L - R);
+    const x = (t: number) => CL + ((t - t0) / (t1 - t0)) * (CW - CL - CR);
     const P = pts.filter(p => p.t >= t0 && p.t <= nowS + 600);
 
     const mWindow = (key: string) => {
@@ -94,10 +94,10 @@ export const chartHtml = (
     }
     // grille horizontale + graduations
     for (let v = 0; v <= ymax + 1e-9; v += step) {
-        out.push(`<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" class="g${v === 0 ? ' g0' : ''}"/>`);
-        out.push(`<text x="${L - 4}" y="${y(v) + 3}" class="ly">${waves ? v.toFixed(1) : v}</text>`);
+        out.push(`<line x1="${CL}" x2="${CW - CR}" y1="${y(v)}" y2="${y(v)}" class="g${v === 0 ? ' g0' : ''}"/>`);
+        out.push(`<text x="${CL - 4}" y="${y(v) + 3}" class="ly">${waves ? v.toFixed(1) : v}</text>`);
     }
-    out.push(`<text x="${L - 4}" y="${F_TOP - 9}" class="ly u">${waves ? 'm' : 'nd'}</text>`);
+    out.push(`<text x="${CL - 4}" y="${F_TOP - 9}" class="ly u">${waves ? 'm' : 'nd'}</text>`);
     // grille verticale toutes les 3 h (heures rondes de Paris)
     const first = Math.ceil(t0 / 10800) * 10800;
     for (let t = first; t <= t1; t += 10800) {
@@ -150,7 +150,7 @@ export const chartHtml = (
     const aro = mPts.arome || [];
     const allDirs = [...dObs.map(p => dirOf(p) as number), ...aro.filter(p => p.wd !== null && p.t >= t0 && p.t <= t1).map(p => p.wd as number)];
     let dirMeta: { mean: number; lo: number; hi: number } | null = null;
-    out.push(`<text x="${L}" y="${D_TOP - 5}" class="lt">${waves ? 'Provenance de la houle' : 'Direction du vent (provenance)'}</text>`);
+    out.push(`<text x="${CL}" y="${D_TOP - 5}" class="lt">${waves ? 'Provenance de la houle' : 'Direction du vent (provenance)'}</text>`);
     if (allDirs.length) {
         const mean = circMean(allDirs);
         const rs = allDirs.map(d => rel(d, mean));
@@ -171,10 +171,10 @@ export const chartHtml = (
         for (let r = lo; r <= hi + 1e-9; r += dstep) {
             const deg = norm(mean + r);
             const card = cardinal(deg);
-            out.push(`<line x1="${L}" x2="${W - R}" y1="${yd(r)}" y2="${yd(r)}" class="g"/>`);
-            out.push(`<text x="${L - 4}" y="${yd(r) + 3}" class="ly">${deg}°</text>`);
+            out.push(`<line x1="${CL}" x2="${CW - CR}" y1="${yd(r)}" y2="${yd(r)}" class="g"/>`);
+            out.push(`<text x="${CL - 4}" y="${yd(r) + 3}" class="ly">${deg}°</text>`);
             if (card !== lastCard) {
-                out.push(`<text x="${W - R - 2}" y="${yd(r) - 2}" class="lc">${card}</text>`);
+                out.push(`<text x="${CW - CR - 2}" y="${yd(r) - 2}" class="lc">${card}</text>`);
             }
             lastCard = card;
         }
@@ -198,7 +198,7 @@ export const chartHtml = (
             out.push(`<circle cx="${x(p.t).toFixed(1)}" cy="${yd(r).toFixed(1)}" r="2" class="dir"/>`);
         });
     } else {
-        out.push(`<text x="${(L + W) / 2}" y="${(D_TOP + D_BOT) / 2}" class="lx">pas de direction mesurée</text>`);
+        out.push(`<text x="${(CL + CW) / 2}" y="${(D_TOP + D_BOT) / 2}" class="lx">pas de direction mesurée</text>`);
     }
 
     // ------------------------------------------------------------- curseur
@@ -206,15 +206,15 @@ export const chartHtml = (
         `<g class="hv" style="display:none"><line class="hl" x1="0" x2="0" y1="${F_TOP}" y2="${D_BOT}"/><rect class="hb" x="0" y="${
             F_TOP + 2
         }" rx="3" width="10" height="10"/><text class="ht" x="0" y="${F_TOP + 13}"></text></g>`,
-        `<rect class="hz" x="${L}" y="${F_TOP}" width="${W - L - R}" height="${D_BOT - F_TOP}"/>`,
+        `<rect class="hz" x="${CL}" y="${F_TOP}" width="${CW - CL - CR}" height="${D_BOT - F_TOP}"/>`,
     );
 
     const data = {
         k: kind,
         t0,
         t1,
-        L,
-        W: W - L - R,
+        L: CL,
+        W: CW - CL - CR,
         p: P.map(p => [p.t, waves ? p.hs : p.ws, waves ? null : p.wg, dirOf(p)]),
         m: modelKeys.map(k => [modelNames[k] || MODEL_STYLE[k]?.label || k, mPts[k].map(p => [p.t, p.ws, p.wd])]),
     };
@@ -225,7 +225,7 @@ export const chartHtml = (
         ? '<i class="a"></i>hauteur significative <i class="dir"></i>provenance'
         : `<i class="a"></i>vent moyen <i class="b"></i>rafales <i class="dir"></i>direction ${legendModels}`;
     void dirMeta;
-    return `<div class="cpt-chartbox"><svg class="cpt-chart" viewBox="0 0 ${W} ${H}" data-c='${JSON.stringify(data).replace(
+    return `<div class="cpt-chartbox"><svg class="cpt-chart" viewBox="0 0 ${CW} ${CH}" data-c='${JSON.stringify(data).replace(
         /'/g,
         '&#39;',
     )}'>${out.join('')}</svg><div class="cpt-chart__legend">${legend}</div>${
